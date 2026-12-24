@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Keeps the SHA-pinned actions in .github/workflows up to date.
+  # Proposes new major versions of the actions in .github/workflows.
   # Dependabot can't read build.sbt: Scala, sbt (project/build.properties),
   # sbt-scalafmt (project/plugins.sbt) and scalafmt (.scalafmt.conf) are
   # updated by hand.

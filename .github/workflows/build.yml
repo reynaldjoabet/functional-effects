@@ -33,7 +33,7 @@ jobs:
       build-hash: ${{ steps.build-hash.outputs.value }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -45,7 +45,7 @@ jobs:
         run: echo "value=$BUILD_HASH" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -53,13 +53,13 @@ jobs:
       # Its built-in sbt task cache is enough here: it holds the compiled build definition,
       # which rarely changes. The build job turns it off and manages its own.
       - name: Set up sbt
-        uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+        uses: sbt/setup-sbt@v1
 
       # Only the tools (sbt, its plugins, scalafmt), not the result of the check. Kept apart
       # from the build job's cache: this job never resolves the project's libraries, and
       # cache entries cannot be updated once they are saved.
       - name: Cache scalafmt and sbt jars
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/coursier
@@ -88,19 +88,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Java ${{ matrix.java }} (${{ matrix.distribution }})
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: actions/setup-java@v6
         with:
           distribution: ${{ matrix.distribution }}
           java-version: ${{ matrix.java }}
           check-latest: false
 
       - name: Set up sbt
-        uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+        uses: sbt/setup-sbt@v1
         with:
           # Turn off setup-sbt's own cache of ~/.cache/sbt: it is saved only once a week.
           # The "build cache" steps below save it on every commit to main instead.
@@ -108,7 +108,7 @@ jobs:
 
       # Jars do not depend on the JDK, so all matrix legs share this entry.
       - name: Cache dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/coursier
@@ -122,7 +122,7 @@ jobs:
       #   v2/cas (content-addressable storage): the output files, named by their own hash
       - name: Restore build cache
         id: tasks
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/sbt
           key: sbt-tasks-${{ runner.os }}-${{ matrix.distribution }}-${{ matrix.java }}-${{ needs.lint.outputs.build-hash }}-${{ github.sha }}
@@ -136,7 +136,7 @@ jobs:
       # Pull requests can read main's entries, so only main needs to save them.
       - name: Save build cache
         if: github.ref == 'refs/heads/main' && steps.tasks.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/sbt
           key: ${{ steps.tasks.outputs.cache-primary-key }}
