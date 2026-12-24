@@ -16,7 +16,7 @@ object Examples {
 
   def sleep(duration: Duration) = {
     IO.async { cb =>
-      new Timer().schedule(
+      Timer().schedule(
         new TimerTask {
           override def run(): Unit = cb(Success(()))
         },
@@ -72,7 +72,7 @@ object Examples {
 
     import scala.concurrent.ExecutionContext.global
 
-    def doSomething[A](a: API)(implicit ec: ExecutionContext) = {
+    def doSomething[A](a: API)(using ExecutionContext) = {
       IO.async { cb =>
         a.compute
           .onComplete {
@@ -84,7 +84,7 @@ object Examples {
 
     override def run: IO[Any] = doSomething(new API {
       override def compute: Future[Int] = Future.successful(23)
-    })(global)
+    })(using global)
 
   }
 
@@ -104,7 +104,7 @@ object Examples {
 
     override def run = {
       val numbers = 1 to 100
-      val random  = new Random()
+      val random  = Random()
       // sleep up to 1 second, and return the duration slept
       val sleepRandomTime = IO
         .delay(random.nextInt(1000).millis)
@@ -129,7 +129,7 @@ object Examples {
 
   object ErrorHandling extends IOApp {
 
-    val fail = IO.raiseError(new Exception).handleErrorWith(_ => IO.delay(12))
+    val fail = IO.raiseError(Exception()).handleErrorWith(_ => IO.delay(12))
     val suc  = IO.delay(12).handleErrorWith(_ => IO.delay(809)).fork
 
     override def run: IO[Any] = fail

@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 import scala.annotation.implicitNotFound
 import scala.concurrent.ExecutionContext
+import scala.util.control.NonFatal
 
 import zio.ZIO.Async
 import zio.ZIO.Fork
@@ -34,25 +35,27 @@ final private case class FiberContext[E, A](
   startExecutor: ExecutionContext
 ) extends Fiber[E, A] {
 
-  sealed trait FiberState
+  enum FiberState {
+    case Running(callbacks: List[Exit[E, A] => Any])
+    case Done(result: Exit[E, A])
+  }
 
-  case class Running(callbacks: List[Exit[E, A] => Any]) extends FiberState
-  case class Done(result: Exit[E, A])                    extends FiberState
+  import FiberState.{Done, Running}
 
   val state: AtomicReference[FiberState] =
-    new AtomicReference(Running(List.empty))
+    AtomicReference(Running(List.empty))
 
   // Has someone sent us the signal to stop executing?
   val interrupted: AtomicBoolean =
-    new AtomicBoolean(false)
+    AtomicBoolean(false)
 
   // Are we in the process of finalizing ourselves
   val isInterrupting: AtomicBoolean =
-    new AtomicBoolean(false)
+    AtomicBoolean(false)
 
   // Are we in a region where we are subject to being interrupted?
   val isInterruptible: AtomicBoolean =
-    new AtomicBoolean(true)
+    AtomicBoolean(true)
 
   def shouldInterrupt(): Boolean =
     interrupted.get() && isInterruptible.get() && !isInterrupting.get()
@@ -71,7 +74,7 @@ final private case class FiberContext[E, A](
             loop = false
           }
         case Done(result) =>
-          throw new Exception("Internal defect: Fiber being completed multiple times")
+          throw Exception("Internal defect: Fiber being completed multiple times")
       }
     }
   }
@@ -108,9 +111,9 @@ final private case class FiberContext[E, A](
   def eraseCallback[A](cb: A => Unit): ErasedCallback =
     cb.asInstanceOf[ErasedCallback]
 
-  val stack = new scala.collection.mutable.Stack[Cont]()
+  val stack = scala.collection.mutable.Stack.empty[Cont]
 
-  val envStack = new scala.collection.mutable.Stack[Any]()
+  val envStack = scala.collection.mutable.Stack.empty[Any]
 
   var currentZIO      = erase(startZIO)
   var currentExecutor = startExecutor
@@ -215,7 +218,7 @@ final private case class FiberContext[E, A](
               currentZIO = f(currentEnvironment)
           }
         } catch {
-          case t: Throwable => currentZIO = ZIO.die(t)
+          case NonFatal(t) => currentZIO = ZIO.die(t)
         }
       }
     }
@@ -325,11 +328,11 @@ sealed trait ZIO[-R, +E, +A] { self =>
       b <- that
     } yield f(a, b)
 
-  final private def unsafeRunFiber(implicit ev: Any <:< R): Fiber[E, A] =
+  final private def unsafeRunFiber(using Any <:< R): Fiber[E, A] =
     FiberContext(self.asInstanceOf[ZIO[Any, E, A]], ZIO.defaultExecutor)
 
-  final def unsafeRunSync(implicit ev: Any <:< R): Exit[E, A] = {
-    val latch              = new java.util.concurrent.CountDownLatch(1)
+  final def unsafeRunSync(using Any <:< R): Exit[E, A] = {
+    val latch              = java.util.concurrent.CountDownLatch(1)
     var result: Exit[E, A] = null.asInstanceOf[Exit[E, A]]
     val zio = self.foldCauseZIO(
       cause =>
@@ -435,29 +438,27 @@ object Example extends ZIOApp {
 
 }
 
-sealed trait Cause[+E]
-
-object Cause {
+enum Cause[+E] {
 
   // Expected errors
   // Errors you would potentially want to recover from
-  final case class Fail[+E](error: E) extends Cause[E]
+  case Fail(error: E)
 
   // Unexpected errors
   // Errors you can't recover from in a sensible way (because you didn't expect them to happen)
-  final case class Die(throwable: Throwable) extends Cause[Nothing]
+  case Die(throwable: Throwable)
 
   // We are being interrupted and need to execute our finalizers and then immediately terminate
-  case object Interrupt extends Cause[Nothing]
+  case Interrupt
 
 }
 
-sealed trait Exit[+E, +A]
+enum Exit[+E, +A] {
+  case Success[+A](a: A)              extends Exit[Nothing, A]
+  case Failure[+E](failure: Cause[E]) extends Exit[E, Nothing]
+}
 
 object Exit {
-
-  final case class Success[+A](a: A)              extends Exit[Nothing, A]
-  final case class Failure[+E](failure: Cause[E]) extends Exit[E, Nothing]
 
   def succeed[A](value: A): Exit[Nothing, A]            = Success(value)
   def fail[E](error: E): Exit[E, Nothing]               = Failure(Cause.Fail(error))
@@ -465,20 +466,15 @@ object Exit {
 
 }
 
-sealed trait InterruptStatus { self =>
+enum InterruptStatus {
+
+  case Interruptible, Uninterruptible
 
   def toBoolean: Boolean =
-    self match {
-      case InterruptStatus.Interruptible   => true
-      case InterruptStatus.Uninterruptible => false
+    this match {
+      case Interruptible   => true
+      case Uninterruptible => false
     }
-
-}
-
-object InterruptStatus {
-
-  case object Interruptible   extends InterruptStatus
-  case object Uninterruptible extends InterruptStatus
 
 }
 

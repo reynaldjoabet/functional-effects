@@ -44,7 +44,7 @@ object Trampoline {
       }
     }
 
-    throw new IllegalStateException("unreachable")
+    throw IllegalStateException("unreachable")
   }
 
 }

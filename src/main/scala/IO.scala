@@ -14,7 +14,7 @@ sealed trait IO[+A] {
 
   def flatMap[B](f: A => IO[B]): IO[B] = FlatMap(this, f)
 
-  def flatten[B](implicit ev: A <:< IO[B]): IO[B] = flatMap(a => a)
+  def flatten[B](using A <:< IO[B]): IO[B] = flatMap(a => a)
 
   // def option:IO[Option[A]]= ???
   def handleErrorWith[B >: A](t: Throwable => IO[B]): IO[B] = HandleErrorWith(self, t)
@@ -103,18 +103,17 @@ object IO {
 
   def never: IO[Nothing] = IO.async(_ => ())
 
-  def fromFuture[A](future: => IO[Future[A]])(implicit ec: ExecutionContext): IO[A] = async[A] {
-    cb =>
-      val promise = Promise[A]()
-      future.map { fut =>
-        fut.onComplete {
+  def fromFuture[A](future: => IO[Future[A]])(using ExecutionContext): IO[A] = async[A] { cb =>
+    val promise = Promise[A]()
+    future.map { fut =>
+      fut.onComplete {
 
-          case Failure(exception) => cb(Failure(exception)); promise.failure(exception)
-          case Success(value)     => cb(Success(value)); promise.success(value)
-        }
-
+        case Failure(exception) => cb(Failure(exception)); promise.failure(exception)
+        case Success(value)     => cb(Success(value)); promise.success(value)
       }
-      promise.future.value
+
+    }
+    promise.future.value
 
   }
 

@@ -11,6 +11,7 @@ import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.Promise
+import scala.util.control.NonFatal
 import scala.util.Failure
 import scala.util.Success
 import scala.util.Try
@@ -27,7 +28,7 @@ sealed trait IO[+A] {
   def as[B](value: => B): IO[B]                             = map(_ => value)
   def map[B](f: A => B): IO[B]                              = flatMap(a => pure(f(a)))
   def flatMap[B](f: A => IO[B]): IO[B]                      = FlatMap(this, f)
-  def flatten[B](implicit ev: A <:< IO[B]): IO[B]           = flatMap(a => a)
+  def flatten[B](using A <:< IO[B]): IO[B]                  = flatMap(a => a)
   def handleErrorWith[B >: A](t: Throwable => IO[B]): IO[B] = HandleErrorWith(self, t)
   def fork: IO[Fiber[A]]                                    = IO.Fork(self)
   def unit: IO[Unit]                                        = map(_ => ())
@@ -86,7 +87,7 @@ object IO {
   def never: IO[Nothing]                           = IO.async(_ => ())
 
   // CORRECTED fromFuture implementation
-  def fromFuture[A](future: => IO[Future[A]])(implicit ec: ExecutionContext): IO[A] =
+  def fromFuture[A](future: => IO[Future[A]])(using ExecutionContext): IO[A] =
     future.flatMap { fut =>
       IO.async { cb =>
         fut.onComplete {
@@ -133,7 +134,7 @@ trait IOApp {
 object Clock {
 
   // A single, daemon Timer that will not prevent the JVM from exiting
-  private val timer = new Timer("IO-Timer", true)
+  private val timer = Timer("IO-Timer", true)
 
   /**
     * Creates an IO that, when executed, will sleep for the specified duration. This is a
@@ -167,7 +168,7 @@ object Runtime {
 
   def run[A](t: IO[A]): Try[A] = unsafeRunToFuture(t).value.get
 
-  def runAsync[A](io: IO[A])(cb: (Try[A] => Unit)): RuntimeFiber[A] = new RuntimeFiber(io)
+  def runAsync[A](io: IO[A])(cb: (Try[A] => Unit)): RuntimeFiber[A] = RuntimeFiber(io)
     .register(cb)
     .start()
 
@@ -183,9 +184,9 @@ object Runtime {
     type Callback[B] = Try[B] => Unit
 
     private val joined: AtomicReference[Set[Callback[A]]] =
-      new AtomicReference[Set[Callback[A]]](Set.empty)
+      AtomicReference[Set[Callback[A]]](Set.empty)
 
-    private val result: AtomicReference[Option[Try[A]]] = new AtomicReference[Option[Try[A]]](None)
+    private val result: AtomicReference[Option[Try[A]]] = AtomicReference[Option[Try[A]]](None)
 
     def register(cb: Callback[A]): RuntimeFiber[A] = {
       joined.updateAndGet(_ + cb)
@@ -215,7 +216,7 @@ object Runtime {
           try
             cb(Success(b()))
           catch {
-            case e: Throwable => cb(Failure(e))
+            case NonFatal(e) => cb(Failure(e))
           }
 
         case Suspend(t) =>
@@ -270,7 +271,7 @@ object Runtime {
 
         case Fork(tio: IO[Any]) =>
           // For Fork, we start a new fiber and immediately return its handle.
-          cb(Success(new RuntimeFiber(tio).start().asInstanceOf[B]))
+          cb(Success(RuntimeFiber(tio).start().asInstanceOf[B]))
       }
     }
 
@@ -429,7 +430,7 @@ object AsyncExample extends IOApp {
   // to be a direct IO value rather than a method.
   val simpleAsyncIO = IO.async[String] { onComplete =>
     println(s"[${Thread.currentThread().getName}] Async Task: Scheduling delayed result...")
-    val timer = new Timer("SingleAsyncTimer", true) // Use a local timer to clean up
+    val timer = Timer("SingleAsyncTimer", true) // Use a local timer to clean up
     timer.schedule(
       new TimerTask {
         override def run(): Unit = {

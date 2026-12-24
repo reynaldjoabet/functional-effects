@@ -25,7 +25,7 @@ object Runtime {
 
   def run[A](t: IO[A]) = unsafeRunToFuture(t).value.get
 
-  def runAsync[A](io: IO[A])(cb: (Try[A] => Unit)): RuntimeFiber[A] = new RuntimeFiber(io)
+  def runAsync[A](io: IO[A])(cb: (Try[A] => Unit)): RuntimeFiber[A] = RuntimeFiber(io)
     .register(cb)
     .start()
 
@@ -42,9 +42,9 @@ object Runtime {
     type Callback[B] = Try[B] => Unit
 
     private val joined: AtomicReference[Set[Callback[A]]] =
-      new AtomicReference[Set[Callback[A]]](Set.empty)
+      AtomicReference[Set[Callback[A]]](Set.empty)
 
-    private val result: AtomicReference[Option[Try[A]]] = new AtomicReference[Option[Try[A]]](None)
+    private val result: AtomicReference[Option[Try[A]]] = AtomicReference[Option[Try[A]]](None)
 
     def register(cb: Callback[A]): RuntimeFiber[A] = {
       joined.updateAndGet(_ + cb)
@@ -73,7 +73,7 @@ object Runtime {
             case Failure(exception) => cb(Failure(exception))
             case Success(value)     => cb(Success(value))
           }
-        case Fork(tio: IO[Any])        => cb(Success(new RuntimeFiber(tio).start()))
+        case Fork(tio: IO[Any])        => cb(Success(RuntimeFiber(tio).start()))
         case FlatMap(self: IO[Any], f) =>
           eval(self) {
             case Failure(exception) => cb(Failure(exception))

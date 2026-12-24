@@ -5,7 +5,7 @@ import scala.util.Success
 
 object Clock {
 
-  private val timer = new Timer("IO-Timer", true)
+  private val timer = Timer("IO-Timer", true)
 
   def sleep[A](duration: Duration): IO[Unit] = {
     IO.async { onComplete =>
